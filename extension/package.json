@@ -1,0 +1,37 @@
+{
+  "name": "vscode-browser-mcp",
+  "displayName": "VS Code Browser MCP",
+  "description": "Exposes the integrated browser's agent tools to Claude Code over a local MCP server.",
+  "version": "0.1.0",
+  "publisher": "varscr",
+  "private": true,
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/varscr/vscode-browser-mcp.git" },
+  "engines": {
+    "vscode": "^1.118.0"
+  },
+  "categories": ["Other"],
+  "extensionKind": ["ui", "workspace"],
+  "main": "./dist/extension.js",
+  "enabledApiProposals": ["chatParticipantPrivate"],
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "vscodeBrowserMcp.showStatus", "title": "Browser MCP: Show Status" },
+      { "command": "vscodeBrowserMcp.restart", "title": "Browser MCP: Restart Server" },
+      { "command": "vscodeBrowserMcp.stop", "title": "Browser MCP: Stop Server" }
+    ]
+  },
+  "scripts": {
+    "build": "bun run esbuild.mjs",
+    "typecheck": "tsc --noEmit",
+    "package": "bunx @vscode/vsce package --no-dependencies -o dist/vscode-browser-mcp.vsix"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.118.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.0"
+  }
+}

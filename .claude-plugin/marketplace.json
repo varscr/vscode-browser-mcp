@@ -1,0 +1,12 @@
+{
+  "name": "varscr",
+  "description": "Claude Code plugins by varscr",
+  "owner": { "name": "varscr" },
+  "plugins": [
+    {
+      "name": "vscode-browser",
+      "source": "./plugin",
+      "description": "Read and drive VS Code's built-in browser from Claude Code"
+    }
+  ]
+}

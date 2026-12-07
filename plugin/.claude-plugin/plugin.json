@@ -1,0 +1,14 @@
+{
+  "name": "vscode-browser",
+  "version": "0.1.0",
+  "author": { "name": "varscr" },
+  "repository": "https://github.com/varscr/vscode-browser-mcp",
+  "license": "MIT",
+  "description": "Lets Claude Code read and drive VS Code's built-in browser through the VS Code Browser MCP extension.",
+  "mcpServers": {
+    "vscode-browser": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bridge.mjs"]
+    }
+  }
+}
