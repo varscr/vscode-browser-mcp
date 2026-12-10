@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { MODE_LABEL, type Mode } from './modes';
+import { createPermissionsFile, PERMISSIONS_FILE, readPermissions } from './permissions';
 import { BrowserMcpServer, browserTools, pagesShared } from './server';
 
 // Terminals in this window get this variable so the Claude Code bridge finds this window's server.
@@ -64,15 +65,36 @@ function setMode(next: Mode): void {
 
 async function chooseMode(): Promise<void> {
 	const pick = await vscode.window.showQuickPick([
-		{ label: MODE_LABEL.browse, description: 'Look around: links, tabs, menus, search boxes. No changes.', mode: 'browse' as const },
-		{ label: MODE_LABEL.edit, description: 'Also click save/submit/delete, type anywhere, run code.', mode: 'edit' as const },
-	], { title: 'Browser MCP: what may Claude do in this window?', placeHolder: `Now: ${MODE_LABEL[mode]}` });
+		{ label: MODE_LABEL.browse, description: 'Look around, no changes.', mode: 'browse' as const },
+		{ label: MODE_LABEL.edit, description: 'Also save, submit, delete and type anywhere.', mode: 'edit' as const },
+	], { title: 'Browser MCP: what may Claude do in this window?', placeHolder: `Now: ${MODE_LABEL[mode]}. Details: ${PERMISSIONS_FILE}` });
 	if (pick) {
 		setMode(pick.mode);
 	}
 }
 
-async function askModeOnShare(): Promise<void> {
+async function openPermissions(): Promise<void> {
+	await vscode.window.showTextDocument(vscode.Uri.file(PERMISSIONS_FILE));
+}
+
+async function setModeOnShare(): Promise<void> {
+	let defaultMode;
+	try {
+		({ defaultMode } = readPermissions());
+	} catch (err) {
+		// Every call is refused until the file is fixed.
+		log.error('permissions file', err);
+		const open = await vscode.window.showErrorMessage(
+			`Browser MCP: ${PERMISSIONS_FILE} can't be used, so Claude is blocked. ${err instanceof Error ? err.message : err}`, 'Open File');
+		if (open) {
+			await openPermissions();
+		}
+		return;
+	}
+	if (defaultMode !== 'ask') {
+		setMode(defaultMode);
+		return;
+	}
 	// Modal so it waits for an answer; a toast hides after 10 s. Esc counts as Browse.
 	const choice = await vscode.window.showInformationMessage(
 		'Page shared with Claude. What may it do in this window?',
@@ -98,7 +120,7 @@ async function checkSharing(): Promise<void> {
 		}
 		shared = now;
 		if (shared) {
-			void askModeOnShare();
+			void setModeOnShare();
 		} else {
 			setMode('browse');
 		}
@@ -132,6 +154,7 @@ async function showStatus(): Promise<void> {
 	const lines = [
 		server?.port ? `Server: 127.0.0.1:${server.port}` : 'Server: stopped',
 		`Mode: ${MODE_LABEL[mode]}; pages shared: ${shared ? 'yes' : 'no'}`,
+		`Permissions file: ${PERMISSIONS_FILE}`,
 		`Instance file: ${instanceFile}`,
 		`Browser tools visible now (${tools.length}): ${tools.join(', ') || 'none; check workbench.browser.enableChatTools'}`,
 	];
@@ -159,6 +182,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		{ dispose: () => clearInterval(timer) },
 		{ dispose: stop },
 		vscode.commands.registerCommand('vscodeBrowserMcp.chooseMode', chooseMode),
+		vscode.commands.registerCommand('vscodeBrowserMcp.openPermissions', openPermissions),
 		vscode.commands.registerCommand('vscodeBrowserMcp.showStatus', showStatus),
 		vscode.commands.registerCommand('vscodeBrowserMcp.restart', start),
 		vscode.commands.registerCommand('vscodeBrowserMcp.stop', () => {
@@ -168,6 +192,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	);
 
 	try {
+		createPermissionsFile(path.join(context.extensionPath, 'permissions.json'));
 		await start();
 	} catch (err) {
 		log.error('failed to start', err);

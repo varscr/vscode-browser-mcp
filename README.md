@@ -18,6 +18,16 @@ Claude Code ─stdio─▶ plugin/bridge.mjs ─HTTP + token─▶ extension (in
 
 ## Install (once)
 
+Without building: install the `.vsix` from the [latest release](https://github.com/varscr/vscode-browser-mcp/releases/latest), then
+
+```bash
+code --install-extension vscode-browser-mcp.vsix
+claude plugin marketplace add varscr/vscode-browser-mcp
+claude plugin install vscode-browser@varscr
+```
+
+From source:
+
 ```bash
 git clone https://github.com/varscr/vscode-browser-mcp && cd vscode-browser-mcp
 cd extension && bun install && bun run build && bun run package
@@ -37,15 +47,30 @@ Extension edits need a rebuild, `code --install-extension …`, then **Developer
 2. Start Claude from a terminal in that VS Code window. `/mcp` shows `vscode-browser` connected.
 3. Ask: "read the page I have open in VS Code". Claude calls `list_browser_pages`, then `read_page`.
 
-Commands: *Browser MCP: Choose Mode / Show Status / Restart Server / Stop Server*. Status is logged to the
+Commands: *Browser MCP: Choose Mode / Open Permissions File / Show Status / Restart Server / Stop Server*. Status is logged to the
 "Browser MCP" output channel.
 
 ## Modes
 
-When you share a page, a VS Code pop-up asks what Claude may do (Esc means Browse). The choice covers the whole window; the status bar shows
-it, and clicking there changes it. It returns to Browse when the window reloads or no page is shared.
+When you share the first page in a window, a VS Code pop-up asks what Claude may do (Esc means Browse). The choice covers the whole
+window: **pages you share after that get the same mode without asking**. The status bar shows the mode, and clicking there changes it. It resets when the window reloads or no page is shared.
 
-| | Browse (default) | Can edit |
+One file decides all of this: `~/.vscode-browser-mcp.json`. It is created on first run from
+[`extension/permissions.json`](extension/permissions.json); open it with *Browser MCP: Open Permissions File*. Edits apply
+to the next call, no reload needed (`defaultMode`: the next time you start sharing).
+
+| Key | Meaning |
+|---|---|
+| `defaultMode` | `"ask"` shows the pop-up; `"browse"` or `"edit"` starts in that mode without asking |
+| `browse` / `edit` → `tools` | the tools that mode may use; anything not listed is refused |
+| → `blockedClicks` | refuse a click when its description or selector has one of these words, or it has no description; leave out for no limit |
+| → `typeOnlyIn` | type only in fields described with one of these words (and no `blockedClicks` word); leave out for no limit |
+
+A mode without `run_playwright_code` can only open http(s) URLs. If the file is missing or has a mistake, every call is refused until it is fixed. VS Code's own confirmations (see Security model) still appear.
+
+As shipped:
+
+| | Browse | Can edit |
 |---|---|---|
 | Read, screenshot, hover, open pages, go to URLs | yes | yes |
 | Click links, tabs, menus | yes | yes |
@@ -69,7 +94,8 @@ stays stable, and the bridge sends `tools/list_changed` when the set changes.
   (blocks DNS rebinding), files are 0600 in a 0700 directory. No outbound network calls.
 - VS Code's own gates stay in place: only **shared** pages are reachable; opening a page, navigating to a URL
   and `run_playwright_code` each show a VS Code confirmation dialog.
-- Browse mode is enforced in the extension, before VS Code's tools are called (see Modes).
+- The permissions file is enforced in the extension, before VS Code's tools are called (see Modes). It is an ordinary
+  file: an agent allowed to edit files in your home folder could change it.
 - The skill tells Claude to ask before any save/create/submit/send/delete click and never to type secrets.
 
 ## Which window?

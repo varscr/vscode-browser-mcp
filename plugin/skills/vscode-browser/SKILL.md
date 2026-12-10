@@ -18,10 +18,11 @@ when the user has shared them ("Share with Agent" on the browser tab).
    "Cancelled" → the user declined the confirmation; don't retry, ask.
 
 ## Modes (the user picks one per VS Code window)
+What each mode allows comes from the user's `~/.vscode-browser-mcp.json`; below are the defaults. Never edit that file unless the user asks.
 - **Browse** (default): read, screenshot, navigate, hover, click links / tabs / menus, and type only in search or
   filter boxes. Anything else is refused.
 - **Can edit**: every tool works; the rules below still apply.
-- Refused → tell the user what you wanted to do and ask them to switch (click "Browser MCP" in the status bar).
+- Refused → tell the user what you wanted to do and what the message says to change (usually: click "Browser MCP" in the status bar).
   Never reword a description, change selector or use another tool to get around it.
 - Describe every element honestly, in English, with its visible label: "Save Changes button", not "blue button".
 - In Browse, never click toggles, checkboxes, or buttons whose effect is unclear ("Continue", "OK"): they can

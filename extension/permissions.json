@@ -1,0 +1,29 @@
+{
+  "defaultMode": "ask",
+
+  "browse": {
+    "tools": [
+      "list_browser_pages", "read_page", "screenshot_page", "hover_element",
+      "open_browser_page", "navigate_page", "click_element", "type_in_page"
+    ],
+    "typeOnlyIn": ["search", "filter"],
+    "blockedClicks": [
+      "save", "submit", "update", "apply", "confirm", "create", "add", "insert", "upload", "import", "duplicate",
+      "delete", "remove", "discard", "clear", "reset", "restore", "archive", "rename", "replace",
+      "send", "reply", "publish", "unpublish", "share", "invite", "approve", "accept", "reject", "decline",
+      "enable", "disable", "activate", "deactivate", "toggle", "switch", "checkbox", "radio",
+      "revoke", "rotate", "regenerate", "generate", "connect", "disconnect", "authorize", "grant",
+      "run", "start", "stop", "restart", "deploy", "merge", "install", "uninstall", "cancel",
+      "pay", "buy", "purchase", "checkout", "subscribe", "unsubscribe", "upgrade", "downgrade",
+      "logout", "log out", "sign out"
+    ]
+  },
+
+  "edit": {
+    "tools": [
+      "list_browser_pages", "read_page", "screenshot_page", "hover_element",
+      "open_browser_page", "navigate_page", "click_element", "type_in_page",
+      "drag_element", "handle_dialog", "run_playwright_code"
+    ]
+  }
+}

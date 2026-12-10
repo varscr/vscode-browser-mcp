@@ -2,7 +2,7 @@
   "name": "vscode-browser-mcp",
   "displayName": "VS Code Browser MCP",
   "description": "Exposes the integrated browser's agent tools to Claude Code over a local MCP server.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "varscr",
   "private": true,
   "license": "MIT",
@@ -17,6 +17,7 @@
   "contributes": {
     "commands": [
       { "command": "vscodeBrowserMcp.chooseMode", "title": "Browser MCP: Choose Mode" },
+      { "command": "vscodeBrowserMcp.openPermissions", "title": "Browser MCP: Open Permissions File" },
       { "command": "vscodeBrowserMcp.showStatus", "title": "Browser MCP: Show Status" },
       { "command": "vscodeBrowserMcp.restart", "title": "Browser MCP: Restart Server" },
       { "command": "vscodeBrowserMcp.stop", "title": "Browser MCP: Stop Server" }

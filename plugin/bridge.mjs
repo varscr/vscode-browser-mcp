@@ -4,7 +4,7 @@
 import { createInterface } from 'node:readline';
 import { resolveEndpoint } from './lib/resolve.mjs';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 // A window reload restarts the server on a new port + token. Env overrides exist for tests.
 const RETRY_FOR_MS = Number(process.env.VSCODE_BROWSER_MCP_RETRY_MS ?? 15_000);
 const POLL_MS = Number(process.env.VSCODE_BROWSER_MCP_POLL_MS ?? 5_000);

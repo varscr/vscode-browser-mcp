@@ -4,7 +4,8 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { toMcpContent } from './content';
-import { browseRefusal, hasSharedPages, type Mode } from './modes';
+import { hasSharedPages, MODE_LABEL, refusal, type Mode } from './modes';
+import { PERMISSIONS_FILE, readPermissions } from './permissions';
 
 // Agent tools registered by VS Code core for the integrated browser
 // (workbench/contrib/browserView). Their lm.tools name is the internal id.
@@ -30,8 +31,8 @@ const INSTRUCTIONS = `Drives the browser built into the user's VS Code window.
    Prefer read_page over screenshot_page; use run_playwright_code only when no other tool fits.
 3. Only pages in the "shared" state are reachable. If a tool says a page is not shared, ask the user
    to click the tab's "Share with Agent" button.
-4. The user picks a mode per window. Browse (default): read, navigate, click links/tabs/menus, type only in
-   search or filter boxes. Can edit: everything. If a call is refused, ask the user to switch; never work around it.
+4. Each window is in Browse mode (look around, no changes) or Can edit mode. The user's permissions file
+   decides what each mode allows. If a call is refused, ask the user; never work around it or edit that file.
 
 A cancelled call means the user declined the confirmation.`;
 
@@ -48,20 +49,32 @@ export async function pagesShared(): Promise<boolean> {
 	return toMcpContent(result.content).some(c => c.type === 'text' && hasSharedPages(c.text));
 }
 
+// Why this call is refused, or undefined when the permissions file allows it.
+function checkPermissions(name: string, input: Record<string, unknown>, mode: Mode): string | undefined {
+	let reason: string | undefined;
+	try {
+		reason = refusal(readPermissions()[mode], name, input);
+	} catch (err) {
+		return `Refused: the permissions file ${PERMISSIONS_FILE} can't be used (${err instanceof Error ? err.message : err}). ` +
+			'Ask the user to fix it; do not edit it yourself.';
+	}
+	if (!reason) {
+		return undefined;
+	}
+	const fix = mode === 'browse'
+		? 'click "Browser MCP" in the VS Code status bar and pick "Can edit"'
+		: `change ${PERMISSIONS_FILE}`;
+	return `Refused: this VS Code window is in ${MODE_LABEL[mode]} mode and ${reason}. Don't work around it or edit the ` +
+		`permissions file yourself. If the action is needed, ask the user to ${fix}.`;
+}
+
 async function callTool(name: string, input: Record<string, unknown>, mode: Mode, signal: AbortSignal): Promise<CallToolResult> {
 	if (!BROWSER_TOOL_IDS.has(name)) {
 		return { isError: true, content: [{ type: 'text', text: `Unknown tool: ${name}` }] };
 	}
-	const refusal = mode === 'browse' ? browseRefusal(name, input) : undefined;
-	if (refusal) {
-		return {
-			isError: true,
-			content: [{
-				type: 'text',
-				text: `Refused: this VS Code window is in Browse mode and ${refusal}. Don't work around it. If the action is ` +
-					`needed, ask the user to click "Browser MCP" in the VS Code status bar and pick "Can edit".`,
-			}],
-		};
+	const refused = checkPermissions(name, input, mode);
+	if (refused) {
+		return { isError: true, content: [{ type: 'text', text: refused }] };
 	}
 	if (!browserTools().some(t => t.name === name)) {
 		return {

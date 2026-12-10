@@ -13,7 +13,9 @@ vscode-browser-mcp/
 ├── extension/                  VS Code extension. Runs inside VS Code.
 │   ├── src/extension.ts        Starts up: picks a port + token, writes the instance file, sets the terminal env var, status bar
 │   ├── src/server.ts           The MCP server on 127.0.0.1. Checks the token, then calls vscode.lm.invokeTool
-│   ├── src/modes.ts            Browse / Can edit: decides which calls Browse mode refuses
+│   ├── permissions.json        Default permissions, copied to ~/.vscode-browser-mcp.json on first run
+│   ├── src/permissions.ts      Creates and reads that file
+│   ├── src/modes.ts            Browse / Can edit: checks each call against the permissions
 │   ├── src/content.ts          Converts VS Code tool results (text, images) into MCP content blocks
 │   ├── esbuild.mjs             Bundles src/ into dist/extension.js
 │   └── dist/                   Build output: extension.js and the installable .vsix
