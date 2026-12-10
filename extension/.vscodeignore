@@ -4,3 +4,4 @@ tsconfig.json
 esbuild.mjs
 dist/*.map
 dist/*.vsix
+bun.lock

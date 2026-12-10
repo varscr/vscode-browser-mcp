@@ -17,6 +17,16 @@ when the user has shared them ("Share with Agent" on the browser tab).
 4. A tool says it's unavailable → the page isn't shared any more; ask the user to share it again.
    "Cancelled" → the user declined the confirmation; don't retry, ask.
 
+## Modes (the user picks one per VS Code window)
+- **Browse** (default): read, screenshot, navigate, hover, click links / tabs / menus, and type only in search or
+  filter boxes. Anything else is refused.
+- **Can edit**: every tool works; the rules below still apply.
+- Refused → tell the user what you wanted to do and ask them to switch (click "Browser MCP" in the status bar).
+  Never reword a description, change selector or use another tool to get around it.
+- Describe every element honestly, in English, with its visible label: "Save Changes button", not "blue button".
+- In Browse, never click toggles, checkboxes, or buttons whose effect is unclear ("Continue", "OK"): they can
+  save instantly.
+
 ## Rules
 - **Ask in chat before any click that saves, creates, submits, sends, publishes or deletes**, and say exactly
   what it will do. Reading, scrolling, opening tabs and filling a field without submitting are fine.

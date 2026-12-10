@@ -328,7 +328,7 @@
         <ol>
           <li>Claude Code starts <code>bridge.mjs</code> with <code>node</code> and writes a JSON-RPC message to its stdin.</li>
           <li>The bridge asks the resolver which VS Code window to use, reads that window's <code>{url, token}</code>, and POSTs the message to it.</li>
-          <li>The MCP server checks the Host header and the bearer token, then calls <code>vscode.lm.invokeTool('read_page')</code>.</li>
+          <li>The MCP server checks the Host header and the bearer token, checks the window's mode, then calls <code>vscode.lm.invokeTool('read_page')</code>.</li>
           <li>VS Code reads the shared tab. The reply goes back the same way and Claude sees the page text.</li>
         </ol>
       </div>
@@ -351,7 +351,8 @@
           <li>Loopback only: <code>127.0.0.1</code>, never the network.</li>
           <li>256-bit token, files readable only by you (0600).</li>
           <li>Only shared tabs are reachable.</li>
-          <li>Opening and navigating pages, and <code>run_playwright_code</code>, need your OK in VS Code.</li>
+          <li>Browse mode (the default) refuses saving, deleting and typing outside search boxes.</li>
+          <li>Opening a page, going to a URL, and <code>run_playwright_code</code>, need your OK in VS Code.</li>
         </ul>
       </div>
     </div>

@@ -4,7 +4,7 @@
 import { createInterface } from 'node:readline';
 import { resolveEndpoint } from './lib/resolve.mjs';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 // A window reload restarts the server on a new port + token. Env overrides exist for tests.
 const RETRY_FOR_MS = Number(process.env.VSCODE_BROWSER_MCP_RETRY_MS ?? 15_000);
 const POLL_MS = Number(process.env.VSCODE_BROWSER_MCP_POLL_MS ?? 5_000);
@@ -24,12 +24,9 @@ function logErr(...args) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-function parseBody(text, contentType) {
+function parseBody(text) {
 	if (!text) {
 		return [];
-	}
-	if (contentType?.includes('text/event-stream')) {
-		return text.split('\n').filter(l => l.startsWith('data:')).map(l => JSON.parse(l.slice(5).trim()));
 	}
 	const parsed = JSON.parse(text);
 	return Array.isArray(parsed) ? parsed : [parsed];
@@ -48,7 +45,7 @@ async function post(message) {
 	if (res.status === 401 || res.status === 403) {
 		throw new Error(`auth ${res.status}`);
 	}
-	return parseBody(await res.text(), res.headers.get('content-type'));
+	return parseBody(await res.text());
 }
 
 let everConnected = false;

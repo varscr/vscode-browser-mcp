@@ -2,7 +2,8 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { BrowserMcpServer, browserTools } from './server';
+import { MODE_LABEL, type Mode } from './modes';
+import { BrowserMcpServer, browserTools, pagesShared } from './server';
 
 // Terminals in this window get this variable so the Claude Code bridge finds this window's server.
 const INSTANCE_ENV = 'VSCODE_BROWSER_MCP_INSTANCE';
@@ -13,6 +14,9 @@ let statusItem: vscode.StatusBarItem;
 let log: vscode.LogOutputChannel;
 let version: string;
 let cache: vscode.Memento;
+let mode: Mode = 'browse';
+let shared = false;
+let checking = false;
 
 // Stable across reloads of the same window, so the terminal env var stays valid.
 function windowKey(): string {
@@ -48,15 +52,68 @@ function refreshStatus(): void {
 		statusItem.tooltip = 'Browser MCP server is stopped';
 		return;
 	}
-	const count = browserTools().length;
-	statusItem.text = `$(globe) Browser MCP${count ? '' : ' (no pages shared)'}`;
-	statusItem.tooltip = `127.0.0.1:${server.port} · ${count} browser tool(s) available`;
+	statusItem.text = `$(globe) Browser MCP: ${MODE_LABEL[mode]}${shared ? '' : ' (no pages shared)'}`;
+	statusItem.tooltip = 'What Claude may do in this window\'s browser. Click to change.';
+}
+
+function setMode(next: Mode): void {
+	mode = next;
+	log.info(`mode: ${MODE_LABEL[mode]}`);
+	refreshStatus();
+}
+
+async function chooseMode(): Promise<void> {
+	const pick = await vscode.window.showQuickPick([
+		{ label: MODE_LABEL.browse, description: 'Look around: links, tabs, menus, search boxes. No changes.', mode: 'browse' as const },
+		{ label: MODE_LABEL.edit, description: 'Also click save/submit/delete, type anywhere, run code.', mode: 'edit' as const },
+	], { title: 'Browser MCP: what may Claude do in this window?', placeHolder: `Now: ${MODE_LABEL[mode]}` });
+	if (pick) {
+		setMode(pick.mode);
+	}
+}
+
+async function askModeOnShare(): Promise<void> {
+	// Modal so it waits for an answer; a toast hides after 10 s. Esc counts as Browse.
+	const choice = await vscode.window.showInformationMessage(
+		'Page shared with Claude. What may it do in this window?',
+		{ modal: true, detail: 'Browse: look around, no changes.\nCan edit: also save, submit, delete and type anywhere.' },
+		{ title: MODE_LABEL.edit, mode: 'edit' as const },
+		{ title: MODE_LABEL.browse, mode: 'browse' as const, isCloseAffordance: true });
+	// A late answer, after every page was unshared, must not unlock the next share.
+	if (choice && shared) {
+		setMode(choice.mode);
+	}
+}
+
+// VS Code has no "page shared" event, so this is polled.
+async function checkSharing(): Promise<void> {
+	if (checking || !server?.port) {
+		return;
+	}
+	checking = true;
+	try {
+		const now = await pagesShared();
+		if (now === shared) {
+			return;
+		}
+		shared = now;
+		if (shared) {
+			void askModeOnShare();
+		} else {
+			setMode('browse');
+		}
+	} catch (err) {
+		log.warn('could not check shared pages', err);
+	} finally {
+		checking = false;
+		refreshStatus();
+	}
 }
 
 async function start(): Promise<void> {
 	stop();
 	const token = crypto.randomBytes(32).toString('hex');
-	server = new BrowserMcpServer(token, version, cache, log);
+	server = new BrowserMcpServer(token, version, cache, () => mode, log);
 	const port = await server.start();
 	writeInstance(`http://127.0.0.1:${port}/mcp`, token);
 	log.info(`listening on 127.0.0.1:${port}; instance file ${instanceFile}`);
@@ -74,8 +131,9 @@ async function showStatus(): Promise<void> {
 	const tools = browserTools().map(t => t.name);
 	const lines = [
 		server?.port ? `Server: 127.0.0.1:${server.port}` : 'Server: stopped',
+		`Mode: ${MODE_LABEL[mode]}; pages shared: ${shared ? 'yes' : 'no'}`,
 		`Instance file: ${instanceFile}`,
-		`Browser tools visible now (${tools.length}): ${tools.join(', ') || 'none; share a page with the agent'}`,
+		`Browser tools visible now (${tools.length}): ${tools.join(', ') || 'none; check workbench.browser.enableChatTools'}`,
 	];
 	log.info(lines.join('\n'));
 	log.show(true);
@@ -91,16 +149,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	context.environmentVariableCollection.description = 'Lets Claude Code reach this window\'s integrated browser';
 
 	statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-	statusItem.command = 'vscodeBrowserMcp.showStatus';
+	statusItem.command = 'vscodeBrowserMcp.chooseMode';
 	statusItem.show();
-	// lm.tools has no change event in the stable API; poll so the label tracks page sharing.
-	const timer = setInterval(refreshStatus, 5000);
+	const timer = setInterval(() => void checkSharing(), 3000);
 
 	context.subscriptions.push(
 		log,
 		statusItem,
 		{ dispose: () => clearInterval(timer) },
 		{ dispose: stop },
+		vscode.commands.registerCommand('vscodeBrowserMcp.chooseMode', chooseMode),
 		vscode.commands.registerCommand('vscodeBrowserMcp.showStatus', showStatus),
 		vscode.commands.registerCommand('vscodeBrowserMcp.restart', start),
 		vscode.commands.registerCommand('vscodeBrowserMcp.stop', () => {

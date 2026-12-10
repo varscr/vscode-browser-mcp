@@ -27,7 +27,8 @@ claude plugin install vscode-browser@varscr
 ```
 
 The plugin installs at user scope, so every Claude Code session on the machine gets it.
-Plugin edits apply on the next session or `/reload-plugins`, because a local marketplace is read in place.
+Claude Code runs an installed copy of the plugin. After a plugin edit: bump `version` in `plugin/.claude-plugin/plugin.json`,
+run `claude plugin update vscode-browser@varscr`, then start a new session.
 Extension edits need a rebuild, `code --install-extension …`, then **Developer: Reload Window**.
 
 ## Use
@@ -36,14 +37,30 @@ Extension edits need a rebuild, `code --install-extension …`, then **Developer
 2. Start Claude from a terminal in that VS Code window. `/mcp` shows `vscode-browser` connected.
 3. Ask: "read the page I have open in VS Code". Claude calls `list_browser_pages`, then `read_page`.
 
-Status bar: **Browser MCP** (click for status, logged to the "Browser MCP" output channel).
-Commands: *Browser MCP: Show Status / Restart Server / Stop Server*.
+Commands: *Browser MCP: Choose Mode / Show Status / Restart Server / Stop Server*. Status is logged to the
+"Browser MCP" output channel.
+
+## Modes
+
+When you share a page, a VS Code pop-up asks what Claude may do (Esc means Browse). The choice covers the whole window; the status bar shows
+it, and clicking there changes it. It returns to Browse when the window reloads or no page is shared.
+
+| | Browse (default) | Can edit |
+|---|---|---|
+| Read, screenshot, hover, open pages, go to URLs | yes | yes |
+| Click links, tabs, menus | yes | yes |
+| Click save, create, submit, send, delete, toggles… | refused | yes |
+| Type | search and filter boxes only | yes |
+| Drag, answer page dialogs, run Playwright code | refused | yes |
+
+Browse is a guardrail, not a lock: it judges a click by the description Claude writes, so a vague button
+("Continue") or a badly described one can slip through. For sensitive sites, sign in with a view-only account.
 
 ## Tools
 
 These are VS Code's own: `list_browser_pages`, `open_browser_page`, `read_page`, `screenshot_page`, `navigate_page`,
 `click_element`, `type_in_page`, `hover_element`, `drag_element`, `handle_dialog`, `run_playwright_code`.
-Most of them exist only while a page is shared. The extension remembers their schemas so Claude's tool list
+VS Code drops most of them while page sharing is unavailable (`workbench.browser.enableChatTools` off). The extension remembers their schemas so Claude's tool list
 stays stable, and the bridge sends `tools/list_changed` when the set changes.
 
 ## Security model
@@ -52,7 +69,7 @@ stays stable, and the bridge sends `tools/list_changed` when the set changes.
   (blocks DNS rebinding), files are 0600 in a 0700 directory. No outbound network calls.
 - VS Code's own gates stay in place: only **shared** pages are reachable; opening a page, navigating to a URL
   and `run_playwright_code` each show a VS Code confirmation dialog.
-- The plugin has no `PreToolUse` hook (by design: sharing a page is the permission).
+- Browse mode is enforced in the extension, before VS Code's tools are called (see Modes).
 - The skill tells Claude to ask before any save/create/submit/send/delete click and never to type secrets.
 
 ## Which window?

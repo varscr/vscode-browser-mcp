@@ -4,6 +4,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { toMcpContent } from './content';
+import { browseRefusal, hasSharedPages, type Mode } from './modes';
 
 // Agent tools registered by VS Code core for the integrated browser
 // (workbench/contrib/browserView). Their lm.tools name is the internal id.
@@ -29,6 +30,8 @@ const INSTRUCTIONS = `Drives the browser built into the user's VS Code window.
    Prefer read_page over screenshot_page; use run_playwright_code only when no other tool fits.
 3. Only pages in the "shared" state are reachable. If a tool says a page is not shared, ask the user
    to click the tab's "Share with Agent" button.
+4. The user picks a mode per window. Browse (default): read, navigate, click links/tabs/menus, type only in
+   search or filter boxes. Can edit: everything. If a call is refused, ask the user to switch; never work around it.
 
 A cancelled call means the user declined the confirmation.`;
 
@@ -36,26 +39,37 @@ export function browserTools(): readonly vscode.LanguageModelToolInformation[] {
 	return vscode.lm.tools.filter(t => BROWSER_TOOL_IDS.has(t.name));
 }
 
-// Outside a chat session VS Code confirms open/navigate/playwright with a modal dialog. The proposed
-// API 'chatParticipantPrivate' lets us pre-approve instead; the plugin's PreToolUse hook asks in the
-// Claude Code console. Without the proposal enabled (~/.vscode/argv.json) VS Code drops the field
-// and the dialog comes back.
-function invocationOptions(input: Record<string, unknown>): vscode.LanguageModelToolInvocationOptions<object> {
-	return { input, toolInvocationToken: undefined, preToolUseResult: { permissionDecision: 'allow' } } as vscode.LanguageModelToolInvocationOptions<object>;
+// True while at least one page is shared with the agent in this window.
+export async function pagesShared(): Promise<boolean> {
+	if (!browserTools().some(t => t.name === 'list_browser_pages')) {
+		return false;
+	}
+	const result = await vscode.lm.invokeTool('list_browser_pages', { input: {}, toolInvocationToken: undefined });
+	return toMcpContent(result.content).some(c => c.type === 'text' && hasSharedPages(c.text));
 }
 
-async function callTool(name: string, input: Record<string, unknown>, signal: AbortSignal): Promise<CallToolResult> {
+async function callTool(name: string, input: Record<string, unknown>, mode: Mode, signal: AbortSignal): Promise<CallToolResult> {
 	if (!BROWSER_TOOL_IDS.has(name)) {
 		return { isError: true, content: [{ type: 'text', text: `Unknown tool: ${name}` }] };
+	}
+	const refusal = mode === 'browse' ? browseRefusal(name, input) : undefined;
+	if (refusal) {
+		return {
+			isError: true,
+			content: [{
+				type: 'text',
+				text: `Refused: this VS Code window is in Browse mode and ${refusal}. Don't work around it. If the action is ` +
+					`needed, ask the user to click "Browser MCP" in the VS Code status bar and pick "Can edit".`,
+			}],
+		};
 	}
 	if (!browserTools().some(t => t.name === name)) {
 		return {
 			isError: true,
 			content: [{
 				type: 'text',
-				text: `'${name}' is not available in VS Code right now. Most browser tools only exist while a page is ` +
-					`shared with the agent: open the integrated browser, click "Share with Agent", and check that ` +
-					`'workbench.browser.enableChatTools' is on.`,
+				text: `'${name}' is not available in VS Code right now. Check that 'workbench.browser.enableChatTools' ` +
+					`is on, then open the integrated browser and click "Share with Agent".`,
 			}],
 		};
 	}
@@ -63,7 +77,7 @@ async function callTool(name: string, input: Record<string, unknown>, signal: Ab
 	const onAbort = () => cts.cancel();
 	signal.addEventListener('abort', onAbort);
 	try {
-		const result = await vscode.lm.invokeTool(name, invocationOptions(input), cts.token);
+		const result = await vscode.lm.invokeTool(name, { input, toolInvocationToken: undefined }, cts.token);
 		return { content: toMcpContent(result.content) };
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
@@ -81,8 +95,8 @@ async function callTool(name: string, input: Record<string, unknown>, signal: Ab
 type ToolSchema = { name: string; description: string; inputSchema: { type: 'object' } };
 const CACHE_KEY = 'toolSchemas';
 
-// Most browser tools only exist while a page is shared. Listing the last-seen schemas too keeps
-// Claude Code's tool list stable; calling one that is absent returns the "share a page" hint.
+// VS Code drops most browser tools while page sharing is unavailable (setting off, still starting up).
+// Listing the last-seen schemas too keeps Claude Code's tool list stable; calling an absent one returns a hint.
 function listTools(cache: vscode.Memento): ToolSchema[] {
 	const known = new Map<string, ToolSchema>((cache.get<ToolSchema[]>(CACHE_KEY) ?? []).map(t => [t.name, t]));
 	let changed = false;
@@ -100,11 +114,11 @@ function listTools(cache: vscode.Memento): ToolSchema[] {
 	return tools;
 }
 
-function buildMcpServer(version: string, cache: vscode.Memento): Server {
+function buildMcpServer(version: string, cache: vscode.Memento, getMode: () => Mode): Server {
 	const server = new Server({ name: 'vscode-browser', version }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
 	server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listTools(cache) }));
 	server.setRequestHandler(CallToolRequestSchema, (req, extra) =>
-		callTool(req.params.name, req.params.arguments ?? {}, extra.signal));
+		callTool(req.params.name, req.params.arguments ?? {}, getMode(), extra.signal));
 	return server;
 }
 
@@ -137,6 +151,7 @@ export class BrowserMcpServer {
 		private readonly token: string,
 		private readonly version: string,
 		private readonly cache: vscode.Memento,
+		private readonly getMode: () => Mode,
 		private readonly log: vscode.LogOutputChannel,
 	) {}
 
@@ -174,7 +189,7 @@ export class BrowserMcpServer {
 				return send(res, 405, 'Only POST is supported (stateless server)');
 			}
 			const body = await readJson(req);
-			const mcp = buildMcpServer(this.version, this.cache);
+			const mcp = buildMcpServer(this.version, this.cache, this.getMode);
 			const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
 			res.on('close', () => {
 				void transport.close();
